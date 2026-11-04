@@ -12,8 +12,11 @@ local tostring = tostring
 -- WoW API
 local GetTime = GetTime
 
-local damage_format = '-%s'
-local heal_format = '+%s'
+-- Numeric payloads became secret in 12.1.5 (70783).
+local issecretvalue = issecretvalue
+local TruncateWhenZero = C_StringUtil.TruncateWhenZero
+local WrapString = C_StringUtil.WrapString
+local blockPrefix, blockSuffix = string.match(COMBAT_TEXT_BLOCK_REDUCED, "^(.-)%%s(.*)$")
 local maxAlpha = .6
 local updateFrame
 local feedback = {}
@@ -42,6 +45,7 @@ local colors = {
 }
 
 local function large(value)
+	if (issecretvalue(value)) then return TruncateWhenZero(value) end
 	value = tonumber(value)
 	if (not value) then
 		return ""
@@ -56,6 +60,7 @@ local function large(value)
 end
 
 local function short(value)
+	if (issecretvalue(value)) then return TruncateWhenZero(value) end
 	value = tonumber(value)
 	if (not value) then
 		return ""
@@ -70,6 +75,7 @@ end
 
 if (GetLocale() == "zhCN") then
 	large = function(value)
+		if (issecretvalue(value)) then return TruncateWhenZero(value) end
 		value = tonumber(value)
 		if (not value) then
 			return ""
@@ -81,6 +87,7 @@ if (GetLocale() == "zhCN") then
 		end
 	end
 	short = function(value)
+		if (issecretvalue(value)) then return TruncateWhenZero(value) end
 		value = tonumber(value)
 		if (not value) then
 			return ""
@@ -149,7 +156,12 @@ local function Update(self, event, unit, ...)
 		color = colors.IMMUNE
 
 	elseif (event == 'WOUND') then
-		if (amount ~= 0) then
+		-- Full mitigation has public flags; never inspect the secret amount to classify it.
+		if ((issecretvalue(amount) or amount == 0) and (flagText == 'ABSORB' or flagText == 'BLOCK' or flagText == 'RESIST')) then
+			fontType = 'small'
+			text = CombatFeedbackText[flagText]
+			color = colors[flagText]
+		elseif (issecretvalue(amount) or amount ~= 0) then
 
 			if (flagText == 'CRITICAL') then
 				fontType ='large'
@@ -166,27 +178,12 @@ local function Update(self, event, unit, ...)
 				color = colors.DAMAGE
 			end
 
+			text = '%s'
 			if (flagText == 'BLOCK_REDUCED') then
-				text = COMBAT_TEXT_BLOCK_REDUCED:format(short(text))
+				arg = WrapString(short(amount), blockPrefix, blockSuffix)
 			else
-				text = damage_format
-				arg = large(amount)
+				arg = WrapString(large(amount), '-', nil)
 			end
-
-		elseif (flagText == 'ABSORB') then
-			fontType ='small'
-			text = CombatFeedbackText['ABSORB']
-			color = colors.ABSORB
-
-		elseif (flagText == 'BLOCK') then
-			fontType ='small'
-			text = CombatFeedbackText['BLOCK']
-			color = colors.BLOCK
-
-		elseif (flagText == 'RESIST') then
-			fontType ='small'
-			text = CombatFeedbackText['RESIST']
-			color = colors.RESIST
 
 		else
 			text = CombatFeedbackText['MISS']
@@ -199,8 +196,8 @@ local function Update(self, event, unit, ...)
 		color = colors.BLOCK
 
 	elseif (event == 'HEAL') then
-		text = heal_format
-		arg = large(amount)
+		text = '%s'
+		arg = WrapString(large(amount), '+', nil)
 		if (flagText == 'CRITICAL') then
 			fontType ='large'
 			color = colors.CRITHEAL
@@ -209,7 +206,8 @@ local function Update(self, event, unit, ...)
 		end
 
 	elseif (event == 'ENERGIZE') then
-		text = large(amount)
+		text = '%s'
+		arg = large(amount)
 		if (flagText == 'CRITICAL') then
 			fontType = 'large'
 			color = colors.CRITENERGIZE

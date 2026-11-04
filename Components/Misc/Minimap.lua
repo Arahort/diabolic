@@ -25,7 +25,7 @@ local GetMinimapZoneText = GetMinimapZoneText
 local GetNetStats = GetNetStats
 local GetPlayerFacing = GetPlayerFacing
 local GetRealZoneText = GetRealZoneText
-local GetZonePVPInfo = GetZonePVPInfo
+local GetZonePVPInfo = C_PvP.GetZonePVPInfo
 local HasNewMail = HasNewMail
 local InCombatLockdown = InCombatLockdown
 local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
@@ -339,6 +339,10 @@ MinimapMod.RepositionQueueStatus = function(self)
 	-- WoW 12.0: QueueStatusButton is the LFG eye
 	local queueButton = QueueStatusButton
 	if not queueButton then return end
+	if InCombatLockdown() then
+		self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnEvent")
+		return
+	end
 	-- Use flag to prevent recursion
 	if queueButton.__GP_Repositioning then return end
 	queueButton.__GP_Repositioning = true
@@ -390,17 +394,15 @@ MinimapMod.RepositionQueueStatus = function(self)
 	queueButton:SetPoint("CENTER", self.queueHolder, "CENTER", 0, 0)
 	queueButton.layoutIndex = nil
 	queueButton.__GP_Repositioning = nil
-	-- Hook SetPoint to prevent Blizzard from resetting position
+	-- Keep the actual button out of MicroMenuContainer when its layout changes.
 	if not queueButton.__GP_Hooked then
 		local module = self
-		hooksecurefunc(queueButton, "SetPoint", function(frame, point, relativeTo, ...)
+		local function RestoreQueuePosition(frame)
 			if frame.__GP_Repositioning then return end
-			if relativeTo ~= module.queueHolder then
-				C_Timer.After(0.01, function()
-					module:RepositionQueueStatus()
-				end)
-			end
-		end)
+			module:RepositionQueueStatus()
+		end
+		hooksecurefunc(queueButton, "SetPoint", RestoreQueuePosition)
+		hooksecurefunc(queueButton, "SetParent", RestoreQueuePosition)
 		queueButton.__GP_Hooked = true
 	end
 end
@@ -465,6 +467,12 @@ MinimapMod.RepositionInstanceDifficulty = function(self)
 	-- WoW 12.0: InstanceDifficulty is at MinimapCluster.InstanceDifficulty
 	local difficulty = MinimapCluster and MinimapCluster.InstanceDifficulty
 	if difficulty then
+		if InCombatLockdown() then
+			self:RegisterEvent("PLAYER_REGEN_ENABLED", "OnEvent")
+			return
+		end
+		if difficulty.__GP_Repositioning then return end
+		difficulty.__GP_Repositioning = true
 		difficulty:SetParent(Minimap)
 		difficulty:ClearAllPoints()
 		difficulty:SetPoint("BOTTOM", Minimap, "TOP", 0, -15) -- 12 o'clock position
@@ -472,6 +480,19 @@ MinimapMod.RepositionInstanceDifficulty = function(self)
 		difficulty:SetFrameLevel(100)
 		difficulty:SetScale(1.0)
 		difficulty.layoutIndex = nil
+		-- Restore the outer container; Blizzard controls its content-mode children.
+		difficulty:Show()
+		difficulty.__GP_Repositioning = nil
+		if not difficulty.__GP_Hooked then
+			local module = self
+			local function RestoreDifficultyPosition(frame)
+				if frame.__GP_Repositioning then return end
+				module:RepositionInstanceDifficulty()
+			end
+			hooksecurefunc(difficulty, "SetPoint", RestoreDifficultyPosition)
+			hooksecurefunc(difficulty, "SetParent", RestoreDifficultyPosition)
+			difficulty.__GP_Hooked = true
+		end
 	end
 end
 
@@ -923,7 +944,7 @@ MinimapMod.SetClock = function(self, input)
 	end
 end
 
-MinimapMod.OnEvent = function(self, event)
+MinimapMod.OnEvent = function(self, event, ...)
 	if (event == "PLAYER_ENTERING_WORLD") then
 		-- Ensure ZoneTextButton is visible after entering world
 		--if (ns.IsRetail) then
@@ -945,9 +966,7 @@ MinimapMod.OnEvent = function(self, event)
 		self:RepositionQueueStatus()
 		-- Call again with delays to override Blizzard repositioning
 		C_Timer.After(0.5, function() self:RepositionTracking() end)
-		C_Timer.After(0.5, function() self:RepositionQueueStatus() end)
 		C_Timer.After(1, function() self:RepositionTracking() end)
-		C_Timer.After(1, function() self:RepositionQueueStatus() end)
 		C_Timer.After(2, function() self:RepositionTracking() end)
 		-- Hide MinimapCluster completely after repositioning elements
 		-- This removes it from EditMode system frames
@@ -955,6 +974,15 @@ MinimapMod.OnEvent = function(self, event)
 			MinimapCluster:SetParent(UIHider)
 		end
 
+	elseif (event == "ADDON_LOADED") then
+		local addon = ...
+		if (addon == "Blizzard_QueueStatusFrame") then
+			self:RepositionQueueStatus()
+		end
+	elseif (event == "EDIT_MODE_LAYOUTS_UPDATED") then
+		self:UpdatePosition()
+		self:RepositionInstanceDifficulty()
+		self:RepositionQueueStatus()
 	elseif (event == "VARIABLES_LOADED") then
 		self:UpdateTimers()
 		self:UpdateSize()
@@ -964,6 +992,8 @@ MinimapMod.OnEvent = function(self, event)
 		if (not InCombatLockdown()) then
 			self:UnregisterEvent("PLAYER_REGEN_ENABLED", "OnEvent")
 			self:UpdateTimers()
+			self:RepositionInstanceDifficulty()
+			self:RepositionQueueStatus()
 		end
 	end
 end
@@ -981,14 +1011,15 @@ MinimapMod.OnInitialize = function(self)
 
 	self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnEvent")
 	self:RegisterEvent("VARIABLES_LOADED", "OnEvent")
+	self:RegisterEvent("ADDON_LOADED", "OnEvent")
 	self:RegisterEvent("CVAR_UPDATE", "UpdateTimers")
 	self:RegisterEvent("UPDATE_PENDING_MAIL", "UpdateMail")
 	self:RegisterEvent("ZONE_CHANGED", "UpdateZone")
 	self:RegisterEvent("ZONE_CHANGED_INDOORS", "UpdateZone")
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "UpdateZone")
 
-	if (ns.IsRetail) then
-		self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", "UpdatePosition")
+	if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) then
+		self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", "OnEvent")
 		self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "UpdatePosition")
 	end
 
@@ -1068,6 +1099,8 @@ MinimapMod.OnInitialize = function(self)
 			C_Timer.After(0.1, function()
 				MinimapMod:RepositionMailFrame()
 				MinimapMod:RepositionTracking()
+				MinimapMod:RepositionInstanceDifficulty()
+				MinimapMod:RepositionQueueStatus()
 			end)
 		end)
 	end

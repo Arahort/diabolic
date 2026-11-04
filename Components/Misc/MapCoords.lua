@@ -54,8 +54,36 @@ local function getPlayerCoords()
 	end
 	return 0, 0
 end
+-- 12.1.5 adds a second coordinate display; keep its CVar preference untouched.
+MapCoords.UpdateNativeMinimapCoords = function(self, restore)
+	local native = MinimapCluster and MinimapCluster.MinimapContainer and MinimapCluster.MinimapContainer.PlayerCoords
+	if not native then return end
+	local customMinimap = not restore and ns.db and not ns.db.global.minimap.disabled
+	if customMinimap then
+		if not self.nativeMinimapCoordsParent then
+			self.nativeMinimapCoordsParent = native:GetParent()
+		end
+		if native:GetParent() ~= ns.Hider then
+			native:SetParent(ns.Hider)
+		end
+	elseif self.nativeMinimapCoordsParent then
+		native:SetParent(self.nativeMinimapCoordsParent)
+		self.nativeMinimapCoordsParent = nil
+	end
+end
+MapCoords.UpdateMinimapPosition = function(self)
+	if not self.minimapText then return end
+	local minimapModule = ns:GetModule("Minimap", true)
+	local anchor = minimapModule and minimapModule.performance or Minimap
+	if self.minimapAnchor ~= anchor then
+		self.minimapText:ClearAllPoints()
+		self.minimapText:SetPoint("TOP", anchor, "BOTTOM", 0, anchor == Minimap and -56 or -4)
+		self.minimapAnchor = anchor
+	end
+end
 -- Minimap Coordinates Update
 MapCoords.UpdateMinimapCoords = function(self)
+	self:UpdateNativeMinimapCoords()
 	if not self.minimapText then
 		return
 	end
@@ -63,7 +91,8 @@ MapCoords.UpdateMinimapCoords = function(self)
 		self.minimapText:SetText("")
 		return
 	end
-	if ns.db.char.mapcoords.minimap then
+	self:UpdateMinimapPosition()
+	if ns.db.char.mapcoords.minimap and not ns.db.global.minimap.disabled then
 		local x, y = getPlayerCoords()
 		if x == 0 and y == 0 then
 			self.minimapText:SetText("n/a")
@@ -135,7 +164,10 @@ MapCoords.ThrottledUpdate = function(self, elapsed)
 	end
 end
 MapCoords.SetupMinimapCoords = function(self)
-	if self.minimapText then return end
+	if self.minimapText then
+		self:UpdateMinimapPosition()
+		return
+	end
 	if not Minimap then return end
 	-- Create Minimap coordinates frame
 	local minimapFrame = CreateFrame("Frame", "DiabolicUI3MinimapCoords", Minimap)
@@ -148,14 +180,9 @@ MapCoords.SetupMinimapCoords = function(self)
 	minimapText:SetTextColor(.53, .53, .53, .85)
 	minimapText:SetJustifyH("CENTER")
 	minimapText:SetJustifyV("BOTTOM")
-	-- Anchor below performance text (FPS/latency)
-	local minimapModule = ns:GetModule("Minimap", true)
-	if minimapModule and minimapModule.performance then
-		minimapText:SetPoint("TOP", minimapModule.performance, "BOTTOM", 0, -4)
-	else
-		minimapText:SetPoint("TOP", Minimap, "BOTTOM", 0, -56)
-	end
 	self.minimapText = minimapText
+	-- The Minimap module can initialize after MapCoords.
+	self:UpdateMinimapPosition()
 	-- Immediate update
 	self:UpdateMinimapCoords()
 end
@@ -180,10 +207,11 @@ MapCoords.OnInitialize = function(self)
 	self:RegisterEvent("ADDON_LOADED")
 end
 MapCoords.OnEvent = function(self, event, ...)
+	if not self:IsEnabled() then return end
 	if event == "PLAYER_ENTERING_WORLD" then
 		-- Setup minimap coords after entering world
 		C_Timer.After(0.5, function()
-			self:SetupMinimapCoords()
+			if self:IsEnabled() then self:SetupMinimapCoords() end
 		end)
 	elseif event == "ADDON_LOADED" then
 		local addon = ...
@@ -194,8 +222,14 @@ MapCoords.OnEvent = function(self, event, ...)
 	end
 end
 MapCoords.OnEnable = function(self)
+	if self.updateFrame then self.updateFrame:Show() end
 	-- Try to setup minimap coords immediately
 	self:SetupMinimapCoords()
 	-- Initial update
 	self:UpdateMinimapCoords()
+end
+MapCoords.OnDisable = function(self)
+	if self.minimapText then self.minimapText:SetText("") end
+	self:UpdateNativeMinimapCoords(true)
+	if self.updateFrame then self.updateFrame:Hide() end
 end

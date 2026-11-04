@@ -1,8 +1,8 @@
-## Interface: 120100
+## Interface: 120105
 
 ## Title: |cffaa0022Diabolic|r |cfffafafaUI|r |cffcccccc3.0 Arahort Edition|r
 ## Notes: Orb based graphical user interface replacement for WoW|n|nMaintained by Arahort (arahort.pro)|n|nBased on original DiabolicUI by Lars "Goldpaw" Norberg
-## Version: 6.6.6-r499
+## Version: 6.6.6-r500
 ## Author: Arahort
 ## IconTexture: Interface\AddOns\DiabolicUI3\Assets\diabolic-lettermark
 
@@ -15,9 +15,9 @@
 ## SavedVariablesPerCharacter: DiabolicUI3_BagDump
 ## OptionalDeps: Ace3, LibSharedMedia-3.0
 
-# TaintLess
-# https://www.townlong-yak.com/addons/taintless/release/22-09-15
-TaintLess.xml
+# TaintLess is incompatible with current Retail; retain the original file for rollback.
+# https://www.townlong-yak.com/addons/taintless
+# TaintLess.xml
 
 # Libraries
 Libs\Libs.xml

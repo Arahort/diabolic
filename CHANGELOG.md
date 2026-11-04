@@ -1,5 +1,27 @@
 # DiabolicUI3 Changelog
 
+## [6.6.6-r500] - 2026-11-04
+
+Support for **WoW 12.1.5** (Interface `120105`), tested on build **70783**.
+
+### 🐛 Bug Fixes
+- Fixed an error from the removed `GetZonePVPInfo` global interrupting minimap setup and other modules during login. Zone names now use `C_PvP.GetZonePVPInfo`
+- Restored the group finder eye to the minimap and the dungeon/raid difficulty indicator to its position above the map; both recover their anchors after layout changes
+- Removed the duplicate Blizzard coordinate display introduced in 12.1.5 without changing the user's CVar preference. DiabolicUI coordinates keep their font and update their anchor after late minimap initialization
+- Fixed CombatFeedback errors caused by secret `UNIT_COMBAT` amounts in build 70783. Damage, healing and resource gains remain visible with their colours, critical-hit sizes and fade animation
+- Fixed partial-block feedback formatting using an unset value instead of the combat amount
+
+### 🔄 Changes
+- Secret combat amounts are displayed as full integers through native formatting APIs; readable amounts retain the existing abbreviated format
+- Disabled bundled TaintLess, which its author reports as incompatible with recent game versions. The original file is retained
+
+### 🔧 Internal
+- Updated oUF **14.0.0 → 14.2.1**, LibEditMode **15 → 19**, Ace3 **r1252 → r1403**, and LibMoreEvents **minor 3 → 4**
+- Preserved local health/power prediction, secret-threat and Edit Mode selection patches. The custom LibActionButton callback and stable minor **155** remain unchanged
+- Added optional bounded diagnostics for minimap state and active library versions: `/diaboliclog start`, `snapshot`, `stop`, and `clear`. Logging is off by default; records are saved with addon settings on reload/logout
+
+---
+
 ## [6.6.6-r499] - 2026-08-13
 
 ### 🐛 Bug Fixes
