@@ -1,5 +1,12 @@
 # DiabolicUI3 Changelog
 
+## [6.6.6-r501] - 2026-12-02
+
+### Compatibility
+
+- Updated Retail TOC Interface from `120105` to `120107` for **WoW 12.1.7**.
+- Metadata-only release; addon code, artwork and saved settings are unchanged.
+
 ## [6.6.6-r500] - 2026-11-04
 
 Support for **WoW 12.1.5** (Interface `120105`), tested on build **70783**.
